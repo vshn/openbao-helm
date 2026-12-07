@@ -1,0 +1,537 @@
+# chartsnap: snapshot_version=v3
+---
+# Source: openbao/templates/networkpolicy.yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: test-openbao
+  namespace: test-namespace
+  labels:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: openbao
+      app.kubernetes.io/instance: test
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: syn-external-secrets-operator
+---
+# Source: openbao/charts/openbao/templates/server-serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: test-openbao
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+---
+# Source: openbao/templates/backup/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: test-backup
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+---
+# Source: openbao/templates/seal-secret.yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: test-seal
+  namespace: test-namespace
+  labels:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+type: Opaque
+stringData:
+  SEAL_SECRET: "test-seal-secret"
+---
+# Source: openbao/charts/openbao/templates/server-config-configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-openbao-config
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+data:
+  extraconfig-from-values.hcl: |2-
+
+    ui = true
+
+    listener "tcp" {
+      tls_disable = 1
+      address = "[::]:8200"
+      cluster_address = "[::]:8201"
+    }
+
+    # Enable unauthenticated metrics access (necessary for Prometheus Operator)
+    #telemetry {
+    #  unauthenticated_metrics_access = "true"
+    #}
+
+    storage "raft" {
+      path = "/openbao/data"
+    }
+
+    seal "static" {
+      current_key_id = "20250606-1"
+      current_key = "env://SEAL_SECRET"
+    }
+---
+# Source: openbao/templates/additional-manifests.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-additional-manifest
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+data:
+  key: value
+---
+# Source: openbao/templates/backup/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: test-backup
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+data:
+  create-backup.sh: |
+    #!/bin/sh
+    set -euf
+
+    JWT=$(cat "${TOKEN_PATH:=/var/run/secrets/kubernetes.io/serviceaccount/token}")
+    export BAO_ADDR="http://test-openbao:8200"
+    echo "Authenticate with bao"
+    export BAO_TOKEN=$(bao write -field=token "auth/kubernetes/login" role="backup" jwt="${JWT}")
+
+    echo "Requesting snapshot from $BAO_ADDR"
+    SNAPSHOT="/tmp/openbao-snapshot.archive"
+    bao operator raft snapshot save "$SNAPSHOT" >&2
+
+    test -s "$SNAPSHOT"
+    touch /tmp/done
+    sleep infinity
+  print-backup.sh: |
+    #!/bin/sh
+    set -euf
+
+    SNAPSHOT="/tmp/openbao-snapshot.archive"
+    DONE="/tmp/done"
+    while [ ! -f "$DONE" ]; do
+      sleep 1
+    done
+    cat $SNAPSHOT
+---
+# Source: openbao/charts/openbao/templates/server-headless-service.yaml
+# Service for OpenBao cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-openbao-internal
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    app.kubernetes.io/managed-by: Helm
+    openbao-internal: "true"
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+  - name: "http"
+    port: 8200
+    targetPort: 8200
+    appProtocol: HTTP
+  - name: https-internal
+    port: 8201
+    targetPort: 8201
+  selector:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    component: server
+---
+# Source: openbao/charts/openbao/templates/server-service.yaml
+# Service for OpenBao cluster
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-openbao
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+spec:
+  # We want the servers to become available even if they're not ready
+  # since this DNS is also used for join operations.
+  publishNotReadyAddresses: true
+  ports:
+  - name: http
+    port: 8200
+    targetPort: 8200
+    appProtocol: HTTP
+  - name: https-internal
+    port: 8201
+    targetPort: 8201
+  selector:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    component: server
+---
+# Source: openbao/charts/openbao/templates/ui-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: test-openbao-ui
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/name: openbao-ui
+    app.kubernetes.io/instance: test
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+spec:
+  selector:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    component: server
+  publishNotReadyAddresses: true
+  ports:
+  - name: http
+    port: 8200
+    targetPort: 8200
+  type: ClusterIP
+---
+# Source: openbao/charts/openbao/templates/server-statefulset.yaml
+# StatefulSet to run the actual openbao server cluster.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: test-openbao
+  namespace: test-namespace
+  labels:
+    app.kubernetes.io/name: openbao
+    app.kubernetes.io/instance: test
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+spec:
+  serviceName: test-openbao-internal
+  podManagementPolicy: OrderedReady
+  replicas: 1
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openbao
+      app.kubernetes.io/instance: test
+      component: server
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: '###DYNAMIC_FIELD###'
+        app.kubernetes.io/name: openbao
+        app.kubernetes.io/instance: test
+        component: server
+        app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: openbao
+                app.kubernetes.io/instance: "test"
+                component: server
+            topologyKey: kubernetes.io/hostname
+      terminationGracePeriodSeconds: 10
+      serviceAccountName: test-openbao
+      volumes:
+      - name: config
+        configMap:
+          name: test-openbao-config
+      - name: home
+        emptyDir: {}
+      containers:
+      - name: openbao
+        image: "###DYNAMIC_FIELD###"
+        imagePullPolicy: IfNotPresent
+        command:
+        - "/bin/sh"
+        - "-ec"
+        args:
+        - "cp /openbao/config/extraconfig-from-values.hcl /tmp/storageconfig.hcl;\n[ -n \"${HOST_IP}\" ] && sed -Ei \"s|HOST_IP|${HOST_IP?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${POD_IP}\" ] && sed -Ei \"s|POD_IP|${POD_IP?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${HOSTNAME}\" ] && sed -Ei \"s|HOSTNAME|${HOSTNAME?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${API_ADDR}\" ] && sed -Ei \"s|API_ADDR|${API_ADDR?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${TRANSIT_ADDR}\" ] && sed -Ei \"s|TRANSIT_ADDR|${TRANSIT_ADDR?}|g\" /tmp/storageconfig.hcl;\n[ -n \"${RAFT_ADDR}\" ] && sed -Ei \"s|RAFT_ADDR|${RAFT_ADDR?}|g\" /tmp/storageconfig.hcl;\n/usr/local/bin/docker-entrypoint.sh bao server -config=/tmp/storageconfig.hcl \n"
+        env:
+        - name: HOST_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        - name: BAO_K8S_POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: BAO_K8S_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: BAO_ADDR
+          value: "http://127.0.0.1:8200"
+        - name: BAO_API_ADDR
+          value: "http://$(POD_IP):8200"
+        - name: SKIP_CHOWN
+          value: "true"
+        - name: SKIP_SETCAP
+          value: "true"
+        - name: HOSTNAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: BAO_CLUSTER_ADDR
+          value: "https://$(HOSTNAME).test-openbao-internal:8201"
+        - name: HOME
+          value: "/home/openbao"
+        - name: SEAL_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: dev-seal
+              key: SEAL_SECRET
+        volumeMounts:
+        - name: data
+          mountPath: /openbao/data
+        - name: config
+          mountPath: /openbao/config
+        - name: home
+          mountPath: /home/openbao
+        ports:
+        - containerPort: 8200
+          name: http
+        - containerPort: 8201
+          name: https-internal
+        - containerPort: 8202
+          name: http-rep
+        readinessProbe:
+          # Check status; unsealed openbao servers return 0
+          # The exit code reflects the seal status:
+          #   0 - unsealed
+          #   1 - error
+          #   2 - sealed
+          exec:
+            command: ["/bin/sh", "-ec", "bao status -tls-skip-verify"]
+          failureThreshold: 2
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          successThreshold: 1
+          timeoutSeconds: 3
+        lifecycle:
+          # openbao container doesn't receive SIGTERM from Kubernetes
+          # and after the grace period ends, Kube sends SIGKILL.  This
+          # causes issues with graceful shutdowns such as deregistering itself
+          # from Consul (zombie services).
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c",
+                # Adding a sleep here to give the pod eviction a
+                # chance to propagate, so requests will not be made
+                # to this pod while it's terminating
+                "sleep 5 && kill -SIGTERM $(pidof bao)"]
+      initContainers: []
+  volumeClaimTemplates:
+  - apiVersion: v1
+    kind: PersistentVolumeClaim
+    metadata:
+      name: data
+      annotations:
+        k8up.io/backup: "false"
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 10Gi
+---
+# Source: openbao/templates/ingress.yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: test-openbao
+  labels:
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-production
+spec:
+  ingressClassName: openshift-default
+  tls:
+  - hosts:
+    secretName: test-openbao-tls
+  rules:
+---
+# Source: openbao/templates/backup/objectbucket.yaml
+apiVersion: appcat.vshn.io/v1
+kind: ObjectBucket
+metadata:
+  name: test-backup
+  namespace: test-namespace
+  annotations:
+    "helm.sh/resource-policy": keep
+spec:
+  parameters:
+    region:
+    security:
+      deletionProtection: true
+  writeConnectionSecretToRef:
+    name: k8up-repo
+---
+# Source: openbao/templates/backup/prebackuppod.yaml
+apiVersion: k8up.io/v1
+kind: PreBackupPod
+metadata:
+  name: test-backup
+  namespace: test-namespace
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+spec:
+  backupCommand: /bin/sh /opt/backup-scripts/print-backup.sh
+  pod:
+    spec:
+      serviceAccountName: test-backup
+      containers:
+      - name: backup
+        image: '###DYNAMIC_FIELD###'
+        command: ["/opt/backup-scripts/create-backup.sh"]
+        envFrom:
+        - secretRef:
+            name: k8up-repo
+        volumeMounts:
+        - name: backup
+          mountPath: /tmp
+        - name: scripts
+          mountPath: /opt/backup-scripts
+      volumes:
+      - name: scripts
+        configMap:
+          name: test-backup
+          defaultMode: 0555
+      - name: backup
+        emptyDir: {}
+      initContainers: []
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: '###DYNAMIC_FIELD###'
+        app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+---
+# Source: openbao/templates/backup/schedule.yaml
+apiVersion: k8up.io/v1
+kind: Schedule
+metadata:
+  name: test-backup
+  namespace: test-namespace
+spec:
+  backup:
+    schedule: 0 0 * * *
+    failedJobsHistoryLimit: 1
+    successfulJobsHistoryLimit: 1
+  check:
+    schedule: 5 6 * * *
+    failedJobsHistoryLimit: 1
+    successfulJobsHistoryLimit: 1
+  prune:
+    schedule: 5 7 * * *
+    retention:
+      keepDaily: 7
+      keepWeekly: 2
+      keepMonthly: 2
+    failedJobsHistoryLimit: 1
+    successfulJobsHistoryLimit: 1
+  backend:
+    repoPasswordSecretRef:
+      key: password
+      name: test-backup
+    s3:
+      endpointSecretKey: ENDPOINT
+      bucketSecretKey: BUCKET_NAME
+      accessKeyIDSecretRef:
+        name: k8up-repo
+        key: AWS_ACCESS_KEY_ID
+      secretAccessKeySecretRef:
+        name: k8up-repo
+        key: AWS_SECRET_ACCESS_KEY
+---
+# Source: openbao/charts/openbao/templates/tests/server-test.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-openbao-server-test
+  namespace: test-namespace
+  annotations:
+    "helm.sh/hook": test
+  labels:
+    helm.sh/chart: '###DYNAMIC_FIELD###'
+    app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+spec:
+  containers:
+  - name: test-server-test
+    image: '###DYNAMIC_FIELD###'
+    imagePullPolicy: IfNotPresent
+    env:
+    - name: VAULT_ADDR
+      value: http://test-openbao.test-namespace.svc:8200
+    command:
+    - /bin/sh
+    - -c
+    - |
+      echo "Checking for sealed info in 'bao status' output"
+      ATTEMPTS=10
+      n=0
+      until [ "$n" -ge $ATTEMPTS ]
+      do
+        echo "Attempt" $n...
+        bao status -format yaml | grep -E '^sealed: (true|false)' && break
+        n=$((n+1))
+        sleep 5
+      done
+      if [ $n -ge $ATTEMPTS ]; then
+        echo "timed out looking for sealed info in 'bao status' output"
+        exit 1
+      fi
+
+      exit 0
+    volumeMounts:
+  volumes:
+  restartPolicy: Never
+  template:
+    metadata:
+      labels:
+        helm.sh/chart: '###DYNAMIC_FIELD###'
+        app.kubernetes.io/version: '###DYNAMIC_FIELD###'
+  initContainers: []
