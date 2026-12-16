@@ -2,7 +2,8 @@
 
 ## Setup
 The k8up restic password has to be manually deployed in a secret called `{{ .Release.Name }}-backup` with the key `password`.
-The unseal secret needs to be deployed manually and configured in the `values.yaml` because it is not templated:
+
+The unseal secret can be deployed manually (or via .Values.env.SEAL_SECRET via CI as APPFLOW_SEAL_SECRET secret or pipeline variable) and must anyway be configured in the `values-$env.yaml` because extraSecretEnvironmentVars is not templated:
 ```
     extraSecretEnvironmentVars:
       - envName: SEAL_SECRET
