@@ -42,7 +42,8 @@
     },
     {
       "matchDepNames": [
-        "openbao"
+        "openbao",
+        "quay.io/openbao/openbao"
       ],
       "separateMinorPatch": true,
       "groupName": "openbao",
