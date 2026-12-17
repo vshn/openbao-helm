@@ -1,0 +1,8 @@
+openbao:
+  server:
+    extraSecretEnvironmentVars:
+      - envName: SEAL_SECRET
+        secretName: "test-seal"
+        secretKey: SEAL_SECRET
+env:
+  INGRESS_HOSTS: nunki-openbao-test.apps.lab-cloudscale-rma-0.appuio.cloud
