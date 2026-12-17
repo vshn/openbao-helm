@@ -1,0 +1,55 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigestsToSemver"
+  ],
+  "minimumReleaseAge": "14 days",
+  "packageRules": [
+    {
+      "matchUpdateTypes": "patch",
+      "labels": [
+        "renovate",
+        "dependency",
+        "bump:patch"
+      ]
+    },
+    {
+      "matchUpdateTypes": "minor",
+      "labels": [
+        "renovate",
+        "dependency",
+        "bump:minor"
+      ]
+    },
+    {
+      "matchUpdateTypes": "major",
+      "labels": [
+        "renovate",
+        "dependency",
+        "bump:major"
+      ]
+    },
+    {
+      "matchFileNames": [
+        "/\\.github/.*/",
+        "/scripts/.*/"
+      ],
+      "labels": [
+        "renovate",
+        "dependency"
+      ]
+    },
+    {
+      "matchDepNames": [
+        "openbao"
+      ],
+      "separateMinorPatch": true,
+      "groupName": "openbao",
+      "internalChecksFilter": "flexible",
+      "group": {
+        "branchTopic": "openbao-{{{newMajor}}}.{{{newMinor}}}.{{{newPatch}}}"
+      }
+    }
+  ]
+}
