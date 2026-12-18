@@ -1,0 +1,11 @@
+env:
+  INGRESS_HOSTS: a
+  SEAL_SECRET: 96d27e2f08d03b4bcaa73635e8faa9257c891b5df91cec1d2f0b73a973ffba38
+ingress:
+  annotations:
+    # IP whitelists
+    # 5.102.151.165    - vshn jumphost
+    # 2a06:c00::380d   - vshn jumphost
+    haproxy.router.openshift.io/ip_allowlist: |
+      5.102.151.165
+      2a06:c00::380d
