@@ -12,6 +12,29 @@ The unseal secret can be deployed manually (or via .Values.env.SEAL_SECRET via C
         secretKey: SEAL_SECRET
 ```
 
+### Init the pod
+bao has to be initially setup to create its own keys:
+```
+bao operator init
+```
+Copy and backup the output.
+
+## Enable kubernetes authentication
+In the container, log in with the earlier generated token:
+```
+bao login
+```
+Enable kubernetes authentication:
+```
+bao auth enable kubernetes
+bao write auth/kubernetes/config kubernetes_host=https://$KUBERNETES_SERVICE_HOST:$KUBERNETES_SERVICE_PORT
+```
+
+The service account additionally needs the auth:delegator clusterrole:
+```
+kubectl --as system:admin create clusterrolebinding "$NAMESPACE-auth-delegator" --clusterrole=system:auth-delegator --serviceaccount=$NAMESPACE:$RELEASE_NAME-openbao
+```
+
 ## Configuration for backup:
 The template will automatically create and use a SA called {{ .Release.Name }}-backup.
 That account is used for the OpenBao Raft Snapshot endpoint to create a snapshot
