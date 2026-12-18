@@ -375,6 +375,9 @@ metadata:
   labels:
   annotations:
     cert-manager.io/cluster-issuer: letsencrypt-production
+    haproxy.router.openshift.io/ip_allowlist: |
+      5.102.151.165
+      2a06:c00::380d
 spec:
   ingressClassName: openshift-default
   tls:
