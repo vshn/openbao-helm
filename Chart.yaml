@@ -11,5 +11,5 @@ appVersion: "2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce66
 
 dependencies:
   - name: openbao
-    version: 0.30.6
+    version: 0.30.9
     repository: oci://ghcr.io/openbao/charts
